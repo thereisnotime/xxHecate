@@ -122,6 +122,7 @@ XXHECATE_INVENTORY=/tmp/one-host.csv bash xxhecate.sh
 | `XXHECATE_LOOP` | `0` | `0` walks the inventory once and exits. `1` loops forever. |
 | `XXHECATE_SLEEP_DURATION` | `60` | Seconds between passes. **Only used when `XXHECATE_LOOP=1`.** |
 | `XXHECATE_KNOWN_HOSTS` | *(empty)* | known_hosts file used to verify `truenas-zfs` hosts. Empty means no verification, and a warning is logged. |
+| `XXHECATE_INITRAMFS_BANNER` | `dropbear\|tinyssh` | Regex for the SSH banner on the unlock port. The LUKS passphrase is only sent when the banner matches, so a booted host with another SSH server on that port (for example Gitea on 2222) is skipped. |
 
 Use `XXHECATE_LOOP=0` (the default) with cron or a systemd **timer**. Use `XXHECATE_LOOP=1` only when running it as a long-lived service with no timer, since looping under a timer stacks overlapping runs.
 

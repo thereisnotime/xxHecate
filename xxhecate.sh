@@ -32,6 +32,10 @@ XXHECATE_LOOP="${XXHECATE_LOOP:-0}"
 # checking. The LUKS method cannot use this: an initramfs (dropbear) presents a
 # different host key than the booted system, so it stays unverified by design.
 XXHECATE_KNOWN_HOSTS="${XXHECATE_KNOWN_HOSTS:-}"
+# Extended regex matched against the SSH banner on the unlock port. The LUKS
+# passphrase is only sent when it matches, so a booted host with another SSH
+# server on that port is left alone.
+XXHECATE_INITRAMFS_BANNER="${XXHECATE_INITRAMFS_BANNER:-dropbear|tinyssh}"
 
 #####################################
 #### Constants
@@ -212,6 +216,14 @@ function ssh_parameters_for() {
     fi
 }
 
+function read_ssh_banner() {
+    # Prints the first line the SSH server sends (e.g. "SSH-2.0-dropbear_2025.88"),
+    # or nothing if it can't be read within a few seconds.
+    local _host=$1
+    local _port=$2
+    timeout 5 nc -w 3 "$_host" "$_port" </dev/null 2>/dev/null | head -n 1 | tr -d '\r'
+}
+
 function execute_remote_command() {
     local _host=$1
     local _user=$2
@@ -224,6 +236,18 @@ function execute_remote_command() {
 
     _ssh_parameters=$(ssh_parameters_for initramfs)
 
+    # Only talk to an initramfs SSH server. A booted host can have something
+    # else on the unlock port (edora's Gitea SSH listens on 2222), and trying to
+    # unlock that just fails with "Permission denied" every pass. The banner
+    # tells them apart: dropbear and tinyssh are what initramfs setups use.
+    # If no banner can be read, carry on as before rather than skip the host.
+    local _banner
+    _banner=$(read_ssh_banner "$_host" "$_port")
+    if [ -n "$_banner" ] && ! printf '%s' "$_banner" | grep -qiE "$XXHECATE_INITRAMFS_BANNER"; then
+        log "Nothing to unlock on $_host: port $_port answers as '$_banner', not an initramfs (host already booted)." "INFO"
+        return 0
+    fi
+
     # The passphrase is piped over the SSH channel into cryptroot-unlock rather
     # than interpolated into the remote command string. Interpolating it meant a
     # passphrase containing a space split into two arguments, and one containing
@@ -231,7 +255,12 @@ function execute_remote_command() {
     # passed verbatim and never appears in argv or shell history on either side.
     log "Executing remote command on $_host:$_port." "DEBUG"
     # shellcheck disable=SC2086
-    _result=$(printf '%s\n' "$_password" | ssh "${_user}@${_host}" -i "$_keyfile" -p "$_port" \
+    # No trailing newline: over SSH cryptroot-unlock runs non-interactively and
+    # does `cat >"$PASSFIFO"`, so every byte, a final \n included, becomes part of
+    # the passphrase. printf '%s\n' here meant every LUKS unlock failed with
+    # "cryptsetup failed, bad password or options?" (2026-10-10 to 2026-11-22).
+    # printf '%s\n' "$_password" | ssh ...
+    _result=$(printf '%s' "$_password" | ssh "${_user}@${_host}" -i "$_keyfile" -p "$_port" \
         $_ssh_parameters "cryptroot-unlock" 2>&1)
     _rc=$?
     if [ "$_rc" -eq 0 ]; then
@@ -248,7 +277,10 @@ function execute_remote_command() {
         return 0
         ;;
     esac
-    log "LUKS unlock on $_host failed (rc=$_rc): $_result" "ERROR"
+    # cryptroot-unlock prints the prompt first and the real reason ("bad
+    # password", "maximum number of tries", a timeout) on later lines. Join them
+    # so the reason is on the same log line and survives a grep for the host.
+    log "LUKS unlock on $_host failed (rc=$_rc): $(printf '%s' "$_result" | tr '\r\n' '  ' | tr -s ' ')" "ERROR"
     return "$_rc"
 }
 
