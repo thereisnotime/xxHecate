@@ -253,6 +253,7 @@ We dun did it so far but here are some things we might do in the future:
 - [ ] Encrypt the inventory at rest (age/sops) instead of relying on file permissions.
 - [ ] Add support for a remote GET function for a secure way to disable/self-destruct the daemon instance (killswitch).
 - [ ] Add guide and support for other init systems (ex. initrd) and SSH implementations (ex. dracut-sshd).
+  Works today with dracut/systemd initramfs hosts that ship dropbear plus a Debian-compatible `cryptroot-unlock` (passphrase on stdin, answered through systemd's ask-password socket); a guide is still missing.
 
 ## 📜 License
 
