@@ -11,6 +11,7 @@
 # Secret
 .env
 inventory.csv
+inventory.csv.bak-*
 
 # Idea
 .vscode
