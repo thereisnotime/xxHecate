@@ -3,7 +3,7 @@
 # TODO: Finish CSV validation and add IP TCP connection check, port validation, key file existence and permissions validation.
 # NOTE: Editing the inventory does not need a restart, the script will pick up the changes in the next iteration.
 # NOTE: Editing the .env file will not take effect until the script is restarted.
-_SCRIPT_VERSION="0.3.0"
+_SCRIPT_VERSION="0.3.1"
 _SCRIPT_NAME="xxHecate"
 
 #####################################
@@ -208,7 +208,7 @@ function ssh_parameters_for() {
     # LUKS path cannot verify it and stays lenient. A booted host has a stable
     # key, so it is verified whenever XXHECATE_KNOWN_HOSTS is configured.
     local _kind=$1
-    local _params="-o LogLevel=ERROR -o ConnectTimeout=10"
+    local _params="-o LogLevel=ERROR -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
     if [ "$_kind" = "booted" ] && [ -n "$XXHECATE_KNOWN_HOSTS" ]; then
         echo "$_params -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$XXHECATE_KNOWN_HOSTS"
     else
